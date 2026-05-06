@@ -1,0 +1,67 @@
+services:
+
+  # ─── API Gateway ────────────────────────────────
+  nginx:
+    image: nginx:alpine
+    container_name: smartlogix_gateway
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+    depends_on:
+      - ms_usuarios
+      - ms_inventario
+      - ms_pedidos
+      - ms_envios
+      - frontend
+    restart: unless-stopped
+
+  # ─── Microservicio Usuarios (Spring Boot) ───────
+  ms_usuarios:
+    image: ghcr.io/smartlogix-duoc/ms_usuarios:latest
+    container_name: smartlogix_usuarios
+    ports:
+      - "8001:8001"
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  # ─── Microservicio Inventario (Spring Boot) ─────
+  ms_inventario:
+    image: ghcr.io/smartlogix-duoc/ms_inventario:latest
+    container_name: smartlogix_inventario
+    ports:
+      - "8002:8002"
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  # ─── Microservicio Pedidos (Django) ─────────────
+  ms_pedidos:
+    image: ghcr.io/smartlogix-duoc/ms_pedidos:latest
+    container_name: smartlogix_pedidos
+    ports:
+      - "8003:8003"
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  # ─── Microservicio Envios (FastAPI) ─────────────
+  ms_envios:
+    image: ghcr.io/smartlogix-duoc/microservicio_envios:latest
+    container_name: smartlogix_envios
+    ports:
+      - "8004:8004"
+    env_file:
+      - .env
+    restart: unless-stopped
+
+  # ─── Frontend (React + Vite) ────────────────────
+  frontend:
+    image: ghcr.io/smartlogix-duoc/frontend:latest
+    container_name: smartlogix_frontend
+    ports:
+      - "5173:5173"
+    env_file:
+      - .env
+    restart: unless-stopped
