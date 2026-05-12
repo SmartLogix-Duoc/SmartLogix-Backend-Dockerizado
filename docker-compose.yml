@@ -1,67 +1,108 @@
+# SmartLogix — Docker Compose
+# Repositorio: SmartLogix-Backend-Dockerizado
+# Cada imagen se construye en su propio repo vía GitHub Actions
+# y se publica en ghcr.io/smartlogix-duoc/<servicio>:latest
+
 services:
 
-  # ─── API Gateway ────────────────────────────────
+  # ── API Gateway ─────────────────────────────────────────────
   nginx:
     image: nginx:alpine
     container_name: smartlogix_gateway
     ports:
       - "80:80"
     volumes:
-      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - ms_usuarios
-      - ms_inventario
-      - ms_pedidos
-      - ms_envios
-      - frontend
+      ms_auth:
+        condition: service_healthy
+      ms_inventario:
+        condition: service_healthy
+      ms_pedidos:
+        condition: service_healthy
+      ms_envios:
+        condition: service_healthy
+    networks:
+      - smartlogix_network
     restart: unless-stopped
 
-  # ─── Microservicio Usuarios (Spring Boot) ───────
-  ms_usuarios:
-    image: ghcr.io/smartlogix-duoc/ms_usuarios:latest
-    container_name: smartlogix_usuarios
+  # ── Auth Service (Spring Boot Java 21) ──────────────────────
+  ms_auth:
+    image: ghcr.io/smartlogix-duoc/microservicio-autenticacion:latest
+    container_name: smartlogix_auth
     ports:
       - "8001:8001"
     env_file:
-      - .env
+      - ./envs/.env.auth
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8001/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    networks:
+      - smartlogix_network
     restart: unless-stopped
 
-  # ─── Microservicio Inventario (Spring Boot) ─────
+  # ── Inventario Service (Spring Boot Java 21) ─────────────────
   ms_inventario:
-    image: ghcr.io/smartlogix-duoc/ms_inventario:latest
+    image: ghcr.io/smartlogix-duoc/microservicio-inventario:latest
     container_name: smartlogix_inventario
     ports:
       - "8002:8002"
     env_file:
-      - .env
+      - ./envs/.env.inventario
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8002/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    networks:
+      - smartlogix_network
     restart: unless-stopped
 
-  # ─── Microservicio Pedidos (Django) ─────────────
+  # ── Pedidos Service (Django Python 3.11) ─────────────────────
   ms_pedidos:
-    image: ghcr.io/smartlogix-duoc/ms_pedidos:latest
+    image: ghcr.io/smartlogix-duoc/microservicio-pedidos-python:latest
     container_name: smartlogix_pedidos
     ports:
       - "8003:8003"
     env_file:
-      - .env
+      - ./envs/.env.pedidos
+    depends_on:
+      ms_auth:
+        condition: service_healthy
+      ms_inventario:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8003/api/v1/orders/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - smartlogix_network
     restart: unless-stopped
 
-  # ─── Microservicio Envios (FastAPI) ─────────────
+  # ── Envios Service (FastAPI Python 3.11) ─────────────────────
   ms_envios:
     image: ghcr.io/smartlogix-duoc/microservicio_envios:latest
     container_name: smartlogix_envios
     ports:
       - "8004:8004"
     env_file:
-      - .env
+      - ./envs/.env.envios
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8004/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    networks:
+      - smartlogix_network
     restart: unless-stopped
 
-  # ─── Frontend (React + Vite) ────────────────────
-  frontend:
-    image: ghcr.io/smartlogix-duoc/frontend:latest
-    container_name: smartlogix_frontend
-    ports:
-      - "5173:5173"
-    env_file:
-      - .env
-    restart: unless-stopped
+networks:
+  smartlogix_network:
+    driver: bridge
